@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { threadId, turnId, type ThreadSummary } from "@vimex/conversation"
-import { VimexController } from "./workbench-controller"
+import { VimexController, type ControllerPorts } from "./workbench-controller"
 import type { MachineNavigation, MachineRuntime } from "./machines"
 import type { RuntimeEvent } from "./runtime-connection"
 
@@ -69,6 +69,9 @@ function harness(
   handoff?: MachineNavigation["handoff"],
   management: Partial<MachineNavigation> = {},
   power?: import("./power-control").PowerControl,
+  resume: Pick<ControllerPorts, "clipboard" | "formatResumeCommand"> = {
+    clipboard: { writeText: async () => {} },
+  },
 ) {
   const local = runtime("local"),
     remote = runtime("devbox")
@@ -77,7 +80,7 @@ function harness(
     ...local.value,
     power,
     resolveDirectory: (_base, path) => path,
-    clipboard: { writeText: async () => {} },
+    ...resume,
     openUrl: async () => {},
     quit() {},
     onLocalState: (_state, machine) => {
@@ -94,6 +97,60 @@ function harness(
   })
   return { controller, local, remote, saved }
 }
+
+test("copy uses the focused thread on the current machine and waits for the clipboard", async () => {
+  const copied: string[] = []
+  const clipboard = Promise.withResolvers<void>()
+  const { controller, remote } = harness(undefined, undefined, {}, undefined, {
+    formatResumeCommand: async ({ thread, cwd, machine }) =>
+      `vimex resume ${thread} --cwd ${cwd} --machine ${machine}`,
+    clipboard: {
+      async writeText(text) {
+        copied.push(text)
+        await clipboard.promise
+      },
+    },
+  })
+  controller.prepareDraft("/local")
+  controller.executeCommand(":copy")
+  expect(controller.getSnapshot().error).toBe(
+    "Start a session before copying its resume command",
+  )
+  expect(copied).toEqual([])
+  await controller.initialize("/local", undefined, "same")
+  controller.executeCommand(":machine devbox")
+  await controller.settle()
+  controller.openThread(threadId("remote-thread"))
+  await controller.settle()
+  controller.dispatch({ type: "composer.change", text: "Unfinished draft" })
+  controller.executeCommand(":copy")
+  await Promise.resolve()
+  expect(copied).toEqual([
+    "vimex resume remote-thread --cwd /devbox --machine devbox",
+  ])
+  expect(controller.getSnapshot().error).not.toBe(
+    "Copied session resume command",
+  )
+  clipboard.resolve()
+  await controller.settle()
+  expect(controller.getSnapshot().error).toBe("Copied session resume command")
+  expect(
+    controller.getSnapshot().workspaces["remote-thread"]?.composer.text,
+  ).toBe("Unfinished draft")
+
+  remote.value.conversation.forkSideThread = async () =>
+    remote.value.conversation.resumeThread(threadId("side-thread"))
+  controller.executeCommand(":side")
+  await controller.settle()
+  expect(controller.getSnapshot().activeThreadId).toBe(threadId("side-thread"))
+  controller.executeCommand(":copy")
+  await controller.settle()
+  expect(controller.getSnapshot().error).toBe(
+    "Temporary side chats have no saved session to resume",
+  )
+  expect(copied).toHaveLength(1)
+  await controller.close()
+})
 
 test("machine picker and switch isolate identical thread ids and restore drafts on return", async () => {
   const h = harness()

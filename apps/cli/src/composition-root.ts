@@ -1,6 +1,8 @@
 import { version } from "../../../package.json"
 import type { CommandPorts } from "./run-command"
 import { configurePackagedAssets } from "./runtime-assets"
+import { currentLauncher } from "./rex-launcher"
+import { formatResumeCommand } from "./resume-command"
 export function createCommandPorts(): CommandPorts {
   return {
     version,
@@ -14,7 +16,9 @@ export function createCommandPorts(): CommandPorts {
       const { resolveLaunchDirectory } = await import("./launch-directory")
       const cwd = await resolveLaunchDirectory(options.cwd)
       const { runApplication } = await import("../../tui/src/composition-root")
-      await runApplication({ ...options, cwd })
+      await runApplication({ ...options, cwd }, async (target, config) =>
+        formatResumeCommand(await currentLauncher(), target, config),
+      )
     },
     doctor: async (config) => {
       const { createDistributionCommands } =

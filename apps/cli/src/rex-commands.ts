@@ -1,4 +1,3 @@
-import { resolve } from "node:path"
 import {
   configureRexShellHook,
   createRexShellHook,
@@ -8,19 +7,7 @@ import {
 } from "@vimex/platform-node"
 import type { CliOptions } from "../../tui/src/cli-options"
 import type { RexCommand } from "./parse-command"
-import { rexLauncher } from "./rex-launcher"
-
-declare const VIMEX_COMPILED: boolean
-
-function launcher(): Promise<string[]> {
-  return rexLauncher({
-    compiled: typeof VIMEX_COMPILED !== "undefined" && VIMEX_COMPILED,
-    executable: process.execPath,
-    entry: resolve(import.meta.dir, "main.ts"),
-    invoked: process.argv[0],
-    path: process.env.PATH,
-  })
-}
+import { currentLauncher } from "./rex-launcher"
 
 /** Headless commands never import the renderer; only a matching active pane launches it. */
 export async function runRexCommand(
@@ -35,7 +22,7 @@ export async function runRexCommand(
     home?: string
   },
 ): Promise<CliOptions | undefined> {
-  const executable = options.launcher ?? (await launcher())
+  const executable = options.launcher ?? (await currentLauncher())
   if (command.action === "hook") {
     options.write(createRexShellHook(command.shell, executable))
     return

@@ -33,7 +33,6 @@ export function parseCliOptions(
       if (!value || value.startsWith("--"))
         throw new Error(`${arg} requires a value`)
       if (arg === "--cwd") {
-        options.cwd = resolve(cwd, value)
         options.remoteCwd = value
       } else if (arg === "--machine") options.machine = value
       else if (arg === "--thread") options.thread = value
@@ -45,7 +44,11 @@ export function parseCliOptions(
     throw new Error("Invalid machine name")
   if (options.demo && options.machine && options.machine !== "local")
     throw new Error("--demo cannot connect to a remote machine")
-  if (!options.machine || options.machine === "local") delete options.remoteCwd
+  if (!options.machine || options.machine === "local") {
+    if (options.remoteCwd !== undefined)
+      options.cwd = resolve(cwd, options.remoteCwd)
+    delete options.remoteCwd
+  }
   return options
 }
 export const helpText = `Vimex — Codex, operated like Vim

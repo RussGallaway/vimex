@@ -29,6 +29,7 @@ test("remote cwd stays remote regardless of argument order", () => {
     ["--cwd", "~/work", "--machine", "devbox"],
   ]) {
     expect(parseCliOptions(args, "/laptop")).toMatchObject({
+      cwd: "/laptop",
       machine: "devbox",
       remoteCwd: "~/work",
     })

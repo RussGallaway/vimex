@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import { parseCommand } from "./parse-command"
+import { formatResumeCommand } from "./resume-command"
 
 test("CLI separates paths, explicit sessions, cwd picker, and most recent resume", () => {
   expect(parseCommand(["my project", "--model", "sol"], "/tmp")).toEqual({
@@ -55,13 +56,49 @@ test("machine selection works for launch and resume with remote paths", () => {
     parseCommand(["--machine", "devbox", "~/work"], "/local"),
   ).toMatchObject({
     kind: "launch",
-    options: { machine: "devbox", remoteCwd: "~/work" },
+    options: { cwd: "/local", machine: "devbox", remoteCwd: "~/work" },
   })
   expect(
     parseCommand(["resume", "id", "--machine", "devbox"], "/local"),
   ).toMatchObject({
     kind: "launch",
     options: { machine: "devbox", thread: "id" },
+  })
+})
+
+test("copied resume commands preserve the launcher and exact session arguments through the shell", () => {
+  const local = formatResumeCommand(["vimex"], {
+    thread: "thread-id",
+    cwd: "/work/project",
+    machine: "local",
+  })
+  expect(local).toBe("vimex resume thread-id --cwd /work/project")
+
+  const launcher = ["/Bun install/bun", "/Vimex checkout/main.ts"]
+  const cwd = "/remote/it's a project with $HOME and `backticks`"
+  const config = "/local/config files/vimex.json"
+  const remote = formatResumeCommand(
+    launcher,
+    { thread: "thread-id", cwd, machine: "devbox" },
+    config,
+  )
+  const shell = Bun.spawnSync([
+    "/bin/sh",
+    "-c",
+    `set -- ${remote}\nprintf '%s\\0' "$@"`,
+  ])
+  expect(shell.exitCode).toBe(0)
+  const argv = shell.stdout.toString().split("\0").slice(0, -1)
+  expect(argv.slice(0, 2)).toEqual(launcher)
+  expect(parseCommand(argv.slice(2), "/local")).toMatchObject({
+    kind: "launch",
+    options: {
+      cwd: "/local",
+      thread: "thread-id",
+      machine: "devbox",
+      remoteCwd: cwd,
+      config,
+    },
   })
 })
 

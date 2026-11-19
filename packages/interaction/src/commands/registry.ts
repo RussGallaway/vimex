@@ -3,6 +3,7 @@ import { themeNames } from "./theme-names"
 export const commandNames = [
   "quit",
   "sessions",
+  "copy",
   "machine",
   "caffeinate",
   "handoff",
@@ -52,7 +53,6 @@ export type CommandName = (typeof commandNames)[number]
 const aliases: Readonly<Record<string, CommandName>> = {
   q: "quit",
   models: "model",
-  copy: "yank",
   man: "manual",
   perf: "performance",
   permissions: "permission",
@@ -70,6 +70,7 @@ export function resolveCommandName(value: string): CommandName | undefined {
 export const commandDescriptions: Readonly<Record<CommandName, string>> = {
   quit: "Quit Vimex",
   sessions: "Switch or create a session",
+  copy: "Copy the session resume command",
   machine: "Choose or manage machines running your agent",
   caffeinate: "Toggle automatic idle-sleep prevention for local turns",
   handoff: "Continue this session on another machine",
@@ -215,6 +216,11 @@ const argumentDescriptors: Partial<
   new: { usage: "new [directory]", arguments: "literal" },
   rename: { usage: "rename <title>", arguments: "literal", required: true },
   open: { usage: "open [url]", arguments: "literal" },
+  copy: {
+    usage: "copy [text|markdown]",
+    arguments: "choice",
+    choices: ["text", "markdown"],
+  },
   yank: {
     usage: "yank [text|markdown]",
     arguments: "choice",

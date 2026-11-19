@@ -9,6 +9,7 @@ import {
   emptyLocalState,
   parseLocalState,
   type LocalState,
+  type ResumeCommandTarget,
 } from "@vimex/workbench"
 import {
   CliRenderEvents,
@@ -72,12 +73,20 @@ import {
 } from "./pane-persistence"
 import { openRestoredRuntime } from "./restored-runtime"
 
-export async function runApplication(options: CliOptions) {
+type ResumeCommandFormatter = (
+  target: ResumeCommandTarget,
+  config?: string,
+) => Promise<string>
+
+export async function runApplication(
+  options: CliOptions,
+  formatResumeCommand: ResumeCommandFormatter,
+) {
   const identity =
     !options.demo && process.stdout.isTTY ? paneIdentity() : undefined
   if (!identity) {
     if (options.restorePane) return
-    return runApplicationWithPane(options)
+    return runApplicationWithPane(options, formatResumeCommand)
   }
   try {
     await verifyRexPane(identity)
@@ -86,7 +95,7 @@ export async function runApplication(options: CliOptions) {
     // Environment may be inherited by a different terminal (for example a PTY test).
     // Such a process must never claim or rewrite the original pane's checkpoint.
     console.error(`Vimex pane restoration is unavailable: ${String(error)}`)
-    return runApplicationWithPane(options)
+    return runApplicationWithPane(options, formatResumeCommand)
   }
   const store = new PaneStateStore(identity)
   const release = await store.acquire()
@@ -130,7 +139,10 @@ export async function runApplication(options: CliOptions) {
       machines: previous?.machines ?? {},
     }
     await store.write(checkpoint)
-    await runApplicationWithPane(options, { store, checkpoint })
+    await runApplicationWithPane(options, formatResumeCommand, {
+      store,
+      checkpoint,
+    })
   } finally {
     await release()
   }
@@ -138,6 +150,7 @@ export async function runApplication(options: CliOptions) {
 
 async function runApplicationWithPane(
   options: CliOptions,
+  formatResumeCommand: ResumeCommandFormatter,
   pane?: { store: PaneStateStore; checkpoint: PaneCheckpoint },
 ) {
   let controller!: VimexController
@@ -523,7 +536,11 @@ async function runApplicationWithPane(
       },
       clipboard: {
         writeText: async (text: string) => {
-          await clipboard.writeText(text, { destination: "best-available" })
+          const { host, terminal } = await clipboard.writeText(text, {
+            destination: "best-available",
+          })
+          if (host.status !== "written" && terminal.status !== "attempted")
+            throw new Error("Could not write to the clipboard")
         },
       },
       images,
@@ -681,6 +698,8 @@ async function runApplicationWithPane(
           ...initialRuntime!,
           machines: machineManager.navigation,
           ...ports,
+          formatResumeCommand: (target) =>
+            formatResumeCommand(target, options.config),
           resolveDirectory: initialRuntime?.resolveDirectory ?? resolve,
         })
     if (!options.thread && !options.resumeMode) {

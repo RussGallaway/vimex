@@ -143,6 +143,12 @@ import {
   type StartupReadiness,
 } from "./startup-readiness"
 
+export interface ResumeCommandTarget {
+  thread: string
+  cwd: string
+  machine: string
+}
+
 export interface ControllerPorts {
   directories?: DirectoryNavigation
   machines?: MachineNavigation
@@ -152,6 +158,7 @@ export interface ControllerPorts {
   models: ModelCatalog
   resolveDirectory(base: string, path: string): string
   clipboard: { writeText(text: string): Promise<void> }
+  formatResumeCommand?(target: ResumeCommandTarget): Promise<string>
   images?: {
     fromClipboard(): Promise<{ label: string; path: string } | undefined>
     fromPath(path: string): Promise<{ label: string; path: string }>
@@ -5181,7 +5188,36 @@ export class VimexController
       case "unfold":
         this.transcript({ type: "fold.all", folded: command === "fold" })
         break
+      case "copy":
       case "yank": {
+        if (command === "copy" && !argument) {
+          const { formatResumeCommand } = this.ports
+          if (!formatResumeCommand) {
+            this.notice(
+              "Session resume commands are unavailable in this runtime",
+            )
+            break
+          }
+          const { resumeTarget } = captureWorkbenchLifecycle(this.state)
+          if (!resumeTarget?.thread) {
+            this.notice("Start a session before copying its resume command")
+            break
+          }
+          if (
+            sideChatForChild(this.state, this.state.activeThreadId)?.ephemeral
+          ) {
+            this.notice("Temporary side chats have no saved session to resume")
+            break
+          }
+          const { thread, cwd, machine } = resumeTarget
+          this.launch(async () => {
+            const text = await formatResumeCommand({ thread, cwd, machine })
+            if (this.closing) return
+            await this.ports.clipboard.writeText(text)
+            if (!this.closing) this.notice("Copied session resume command")
+          })
+          break
+        }
         const context = transcriptPresentation
           ? this.presentationContext(transcriptPresentation)
           : undefined

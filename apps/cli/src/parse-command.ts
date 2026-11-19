@@ -110,9 +110,9 @@ export function parseCommand(
   } else if (positional) {
     if (flags.includes("--cwd"))
       throw new Error("Choose a path or --cwd, not both")
-    options.cwd = parseCliOptions(["--cwd", positional], cwd).cwd
     if (options.machine && options.machine !== "local")
       options.remoteCwd = positional
+    else options.cwd = parseCliOptions(["--cwd", positional], cwd).cwd
   }
   return { kind: "launch", options }
 }
